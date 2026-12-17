@@ -3,11 +3,13 @@
 layout(location = 0) in vec3 world_position;
 layout(location = 1) in vec3 world_normal;
 layout(location = 2) in vec2 uv;
+layout(location = 3) in vec4 shadow_position;
 
 layout(location = 0) out vec4 out_color;
 
 layout(std140, row_major, set = 0, binding = 0) uniform SceneUniforms {
     mat4 view_projection;
+    mat4 shadow_projection;
     vec3 camera_position;
     uint point_light_count;
     vec3 directional_light_direction;
@@ -23,6 +25,8 @@ layout(std140, row_major, set = 1, binding = 0) uniform ModelUniform {
     vec3 specular;
     float alpha;
 } model_uniforms;
+
+layout(set = 0, binding = 3) uniform sampler2DShadow shadow_texture;
 
 layout(set = 1, binding = 1) uniform sampler2D albedo_texture;
 
@@ -67,6 +71,16 @@ vec3 blinnPhong(vec3 n, vec3 v, vec3 l, vec3 albedo, vec3 light_color) {
     return (diffuse + specular) * light_color;
 }
 
+float shadowFactor() {
+    vec3 p = shadow_position.xyz / shadow_position.w;
+    vec2 shadow_uv = p.xy * 0.5 + 0.5;
+    if (p.z < 0.0 || p.z > 1.0 || shadow_uv.x < 0.0 || shadow_uv.x > 1.0 ||
+        shadow_uv.y < 0.0 || shadow_uv.y > 1.0) {
+        return 1.0;
+    }
+    return texture(shadow_texture, vec3(shadow_uv, p.z));
+}
+
 void main() {
     vec3 n = normalize(world_normal);
     vec3 v = normalize(scene_uniforms.camera_position - world_position);
@@ -87,7 +101,7 @@ void main() {
     vec3 color = scene_uniforms.ambient_light * albedo;
 
     vec3 directional_l = -normalize(scene_uniforms.directional_light_direction);
-    color += blinnPhong(n, v, directional_l, albedo, scene_uniforms.directional_light_color);
+    color += blinnPhong(n, v, directional_l, albedo, scene_uniforms.directional_light_color) * shadowFactor();
 
     for (uint i = 0; i < scene_uniforms.point_light_count; ++i) {
         vec3 to_light = point_lights[i].position - world_position;

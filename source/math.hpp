@@ -100,4 +100,41 @@ inline Mat4 mat4View(const float position[3], float pitch, float yaw, float roll
     return mat4Multiply(rotation, translation);
 }
 
+// Камера в точке eye смотрит на target вдоль -Z; используется для ориентации солнца.
+inline Mat4 mat4LookAt(const float eye[3], const float target[3], const float up[3]) {
+    float f[3] = { target[0] - eye[0], target[1] - eye[1], target[2] - eye[2] };
+    float fLen = std::sqrt(f[0] * f[0] + f[1] * f[1] + f[2] * f[2]);
+    for (int k = 0; k < 3; ++k) f[k] /= fLen;
+
+    float upDir[3] = { up[0], up[1], up[2] };
+    if (std::fabs(f[0] * upDir[0] + f[1] * upDir[1] + f[2] * upDir[2]) > 0.999f) {
+        upDir[0] = 0.0f; upDir[1] = 0.0f; upDir[2] = 1.0f;
+    }
+
+    float s[3] = {
+        f[1] * upDir[2] - f[2] * upDir[1],
+        f[2] * upDir[0] - f[0] * upDir[2],
+        f[0] * upDir[1] - f[1] * upDir[0]
+    };
+    float sLen = std::sqrt(s[0] * s[0] + s[1] * s[1] + s[2] * s[2]);
+    for (int k = 0; k < 3; ++k) s[k] /= sLen;
+
+    float u[3] = {
+        s[1] * f[2] - s[2] * f[1],
+        s[2] * f[0] - s[0] * f[2],
+        s[0] * f[1] - s[1] * f[0]
+    };
+
+    Mat4 res = mat4Identity();
+    for (int k = 0; k < 3; ++k) {
+        res[0][k] = s[k];
+        res[1][k] = u[k];
+        res[2][k] = -f[k];
+    }
+    res[0][3] = -(s[0] * eye[0] + s[1] * eye[1] + s[2] * eye[2]);
+    res[1][3] = -(u[0] * eye[0] + u[1] * eye[1] + u[2] * eye[2]);
+    res[2][3] = f[0] * eye[0] + f[1] * eye[1] + f[2] * eye[2];
+    return res;
+}
+
 } // namespace math
